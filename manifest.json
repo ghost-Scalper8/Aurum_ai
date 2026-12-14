@@ -1,0 +1,10 @@
+{
+  "name": "AurumAI Scalp",
+  "short_name": "AurumAI",
+  "description": "Mobile AI + EA Gold (XAU/USD) & CPI/NFP Scalping Terminal",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090B10",
+  "theme_color": "#090B10",
+  "orientation": "portrait"
+}
