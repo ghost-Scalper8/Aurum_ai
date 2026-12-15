@@ -704,6 +704,20 @@
           </div>
         </div>
 
+        <div class="grid grid-cols-2 gap-2 items-end">
+          <div>
+            <label for="inp-broker-symbol" class="block text-[10px] text-slate-400 mb-1">Broker Gold Symbol</label>
+            <input id="inp-broker-symbol" type="text" value="XAUUSDm" placeholder="XAUUSDm / XAUUSD" class="w-full bg-obsidian border border-slate-700 rounded-xl px-2.5 py-2 text-xs font-mono text-white focus:outline-none focus:border-amber-500" />
+          </div>
+          <div>
+            <label for="inp-live-exec" class="block text-[10px] text-slate-400 mb-1">Order Routing</label>
+            <select id="inp-live-exec" class="w-full bg-obsidian border border-slate-700 rounded-xl px-2.5 py-2 text-xs font-mono text-emerald-300 focus:outline-none">
+              <option value="SIM">Simulated Paper</option>
+              <option value="LIVE">Live MetaApi (/api/trade)</option>
+            </select>
+          </div>
+        </div>
+
         <div class="grid grid-cols-2 gap-2 pt-1">
           <button id="btn-disconnect-broker" type="button" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200">Disconnect</button>
           <button id="btn-connect-broker" type="button" class="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-bold text-slate-950">Save &amp; Connect</button>
@@ -771,6 +785,9 @@
           server: 'Exness-MT5Trial',
           login: '84920145',
           connected: false,
+          symbol: 'XAUUSDm',
+          region: 'vint-hill',
+          liveExec: false,
           metaApiToken: '',
           metaApiAccountId: ''
         },
@@ -1155,6 +1172,42 @@
         if (source !== 'MANUAL') {
           addEaLog(`OPEN ${side} ${lots.toFixed(2)} @ ${fmtPrice(entry)} | SL ${fmtPrice(sl)} TP ${fmtPrice(tp)}`, side === 'BUY' ? 'buy' : 'sell');
         }
+        if (state.broker.connected && state.broker.liveExec) {
+          sendLiveMetaApiTrade(side, lots, sl, tp);
+        }
+      }
+
+      async function sendLiveMetaApiTrade(side, volume, stopLoss, takeProfit) {
+        try {
+          const headers = { 'Content-Type': 'application/json' };
+          if (state.broker.metaApiToken) headers['x-metaapi-token'] = state.broker.metaApiToken;
+          if (state.broker.metaApiAccountId) headers['x-metaapi-account-id'] = state.broker.metaApiAccountId;
+
+          const res = await fetch('/api/trade', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              side,
+              volume,
+              symbol: state.broker.symbol || 'XAUUSDm',
+              stopLoss: Number(stopLoss.toFixed(2)),
+              takeProfit: Number(takeProfit.toFixed(2)),
+              region: state.broker.region || 'vint-hill'
+            })
+          });
+          const data = await res.json();
+          if (!res.ok || data.error || data.stringCode) {
+            const errMsg = data.message || data.error || data.stringCode || `HTTP ${res.status}`;
+            addEaLog(`MT5 REJECT: ${errMsg}`, 'warn');
+            showToast(`MT5 Error: ${errMsg}`);
+          } else {
+            addEaLog(`MT5 EXECUTED #${data.orderId || data.positionId || 'OK'} (${state.broker.symbol})`, 'buy');
+            showToast(`MT5 Order Placed: #${data.orderId || 'OK'}`);
+          }
+        } catch (err) {
+          addEaLog(`Bridge error: ${err.message}`, 'warn');
+          showToast(`Bridge error: ${err.message}`);
+        }
       }
 
       function closePosition(id, reason = 'Manual Close') {
@@ -1446,7 +1499,7 @@
         document.getElementById('header-broker-lbl').textContent = b.connected ? `${b.name}` : b.name;
         document.getElementById('broker-dot').className = `w-1.5 h-1.5 rounded-full ${b.connected ? 'bg-emerald-400' : 'bg-amber-400'}`;
         document.getElementById('master-broker-sub').textContent = b.connected
-          ? `${b.name} ${b.type} #${b.login} · ${state.currency} (Sim Bridge)`
+          ? `${b.name} ${b.type} #${b.login} · ${b.symbol} (${b.liveExec ? 'LIVE API' : 'Sim Bridge'})`
           : `${b.name} · Paper Mode · ${state.currency}`;
         document.getElementById('ea-broker-summary').textContent = b.connected
           ? `${b.name} · ${b.type} #${b.login} (Connected Sim)`
@@ -1755,6 +1808,8 @@
           document.getElementById('inp-broker-currency').value = state.currency;
           document.getElementById('inp-metaapi-token').value = state.broker.metaApiToken;
           document.getElementById('inp-metaapi-account-id').value = state.broker.metaApiAccountId;
+          document.getElementById('inp-broker-symbol').value = state.broker.symbol;
+          document.getElementById('inp-live-exec').value = state.broker.liveExec ? 'LIVE' : 'SIM';
           renderBrokerUI();
           document.getElementById('broker-modal').classList.remove('hidden');
         }
@@ -1789,6 +1844,7 @@
             });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
+            if (data.region) state.broker.region = data.region;
             if (data.server) document.getElementById('inp-broker-server').value = data.server;
             if (data.login) document.getElementById('inp-broker-login').value = String(data.login);
             if (data.platform) document.getElementById('inp-broker-platform').value = data.platform.toUpperCase() === 'MT4' ? 'MT4' : 'MT5';
@@ -1813,6 +1869,8 @@
           state.broker.login = (document.getElementById('inp-broker-login').value || '84920145').trim();
           state.broker.metaApiToken = document.getElementById('inp-metaapi-token').value.trim();
           state.broker.metaApiAccountId = document.getElementById('inp-metaapi-account-id').value.trim();
+          state.broker.symbol = (document.getElementById('inp-broker-symbol').value || 'XAUUSDm').trim();
+          state.broker.liveExec = document.getElementById('inp-live-exec').value === 'LIVE';
           state.broker.connected = true;
           const cur = document.getElementById('inp-broker-currency').value;
           setCurrency(cur);
