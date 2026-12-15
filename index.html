@@ -72,8 +72,8 @@
               <span class="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">XAU/USD</span>
             </div>
             <div class="flex items-center gap-1.5 text-[10px] text-slate-400 font-mono">
-              <span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span>SIMULATED FEED</span>
+              <span id="feed-dot" class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+              <span id="feed-label">SIMULATED FEED</span>
               <span>·</span>
               <button id="tz-toggle-btn" type="button" class="text-amber-400 hover:underline font-semibold" title="Switch Timezone">
                 <span id="header-clock">--:--:-- SAST</span>
@@ -104,7 +104,7 @@
       <div id="macro-alert-strip" class="mt-2 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25 flex items-center justify-between text-[11px]">
         <div class="flex items-center gap-1.5 min-w-0">
           <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
-          <span class="text-amber-200 font-medium truncate">Next Catalyst: <strong class="text-amber-400">US CPI</strong> (Dec 10)</span>
+          <span id="strip-catalyst" class="text-amber-200 font-medium truncate">Next Catalyst: <strong class="text-amber-400">US NFP</strong> (Jan 8)</span>
         </div>
         <span id="strip-countdown" class="font-mono text-amber-300 font-semibold tabular-nums shrink-0 ml-2">--d --h</span>
       </div>
@@ -759,7 +759,7 @@
       // ==================== STATE ====================
       const BASE_GOLD_PRICE = 3782.90;
       const PREV_CLOSE = 3793.40;
-      const CPI_TARGET_UTC = Date.parse('2026-12-10T13:30:00Z'); // 08:30 ET / 15:30 SAST
+      const CPI_TARGET_UTC = Date.parse('2027-01-08T13:30:00Z'); // Next US NFP 08:30 ET / 15:30 SAST
 
       const FX_RATES = {
         USD: { symbol: '$', code: 'USD', rate: 1, decimals: 2 },
@@ -1302,8 +1302,89 @@
         openTrade(side, lots, slUsd, tpUsd, src, state.ea.mode === 'NEWS_STRADDLE' ? 'News Straddle' : 'EA Auto-Scalp');
       }
 
+      // ==================== LIVE METAAPI FEED + PERSISTENCE ====================
+      function saveBrokerToStorage() {
+        try {
+          localStorage.setItem('aurum_broker_v1', JSON.stringify({
+            currency: state.currency,
+            broker: state.broker
+          }));
+        } catch (_) {}
+      }
+
+      function loadBrokerFromStorage() {
+        try {
+          const raw = localStorage.getItem('aurum_broker_v1');
+          if (!raw) return;
+          const saved = JSON.parse(raw);
+          if (saved.currency && FX_RATES[saved.currency]) state.currency = saved.currency;
+          if (saved.broker) Object.assign(state.broker, saved.broker);
+        } catch (_) {}
+      }
+
+      function updateFeedBadge() {
+        const dot = document.getElementById('feed-dot');
+        const lbl = document.getElementById('feed-label');
+        if (state.broker.connected && state.broker.liveExec) {
+          dot.className = 'inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
+          lbl.textContent = 'LIVE MT5 FEED';
+          lbl.className = 'text-emerald-400 font-semibold';
+        } else {
+          dot.className = 'inline-block w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse';
+          lbl.textContent = 'SIMULATED FEED';
+          lbl.className = '';
+        }
+      }
+
+      let liveFetchBusy = false;
+      async function fetchLiveMetaApiFeed(includeCandles = false) {
+        if (liveFetchBusy) return;
+        liveFetchBusy = true;
+        try {
+          const headers = {};
+          if (state.broker.metaApiToken) headers['x-metaapi-token'] = state.broker.metaApiToken;
+          if (state.broker.metaApiAccountId) headers['x-metaapi-account-id'] = state.broker.metaApiAccountId;
+
+          const tfMap = { M1: '1m', M5: '5m', M15: '15m', H1: '1h' };
+          const tf = tfMap[state.timeframe] || '5m';
+          const sym = encodeURIComponent(state.broker.symbol || 'XAUUSDm');
+          const reg = encodeURIComponent(state.broker.region || 'vint-hill');
+          const url = `/api/price?symbol=${sym}&region=${reg}&tf=${tf}&candles=${includeCandles ? '1' : '0'}`;
+
+          const res = await fetch(url, { headers });
+          if (!res.ok) return;
+          const data = await res.json();
+
+          if (Array.isArray(data.candles) && data.candles.length >= 10) {
+            state.candles = data.candles;
+          }
+          if (typeof data.bid === 'number' && typeof data.ask === 'number') {
+            state.bid = data.bid;
+            state.spreadPips = Number(((data.ask - data.bid) * 10).toFixed(1));
+            const last = state.candles[state.candles.length - 1];
+            if (last) {
+              last.close = data.bid;
+              if (data.bid > last.high) last.high = data.bid;
+              if (data.bid < last.low) last.low = data.bid;
+            }
+            computeIndicators();
+            evaluatePositionsOnTick();
+            evaluateEaAutoTrade();
+            renderLiveTickUI();
+          }
+        } catch (_) {
+        } finally {
+          liveFetchBusy = false;
+        }
+      }
+
       // ==================== TICK LOOP ====================
       function stepMarketTick() {
+        if (state.broker.connected && state.broker.liveExec && !state.shock.active) {
+          state.tickCount++;
+          fetchLiveMetaApiFeed(state.tickCount % 15 === 1);
+          return;
+        }
         state.tickCount++;
         const vol = tfVolatility(state.timeframe) * 0.38;
         let delta = (Math.random() - 0.495) * vol;
@@ -1875,11 +1956,16 @@
           const cur = document.getElementById('inp-broker-currency').value;
           setCurrency(cur);
           document.getElementById('broker-modal').classList.add('hidden');
+          saveBrokerToStorage();
+          updateFeedBadge();
+          if (state.broker.liveExec) fetchLiveMetaApiFeed(true);
           addEaLog(`Linked ${state.broker.name} ${state.broker.platform} (${state.broker.server}) #${state.broker.login} [${cur}]`, 'info');
           showToast(`Connected ${state.broker.name} #${state.broker.login} (${cur})`);
         });
         document.getElementById('btn-disconnect-broker').addEventListener('click', () => {
           state.broker.connected = false;
+          saveBrokerToStorage();
+          updateFeedBadge();
           renderBrokerUI();
           document.getElementById('broker-modal').classList.add('hidden');
           addEaLog('Broker disconnected · Switched to Paper Mode', 'warn');
@@ -2076,7 +2162,11 @@
       // ==================== INIT ====================
       function init() {
         if (window.lucide) lucide.createIcons();
+        loadBrokerFromStorage();
+        document.getElementById('sel-currency').value = state.currency;
         generateInitialCandles(state.timeframe);
+        updateFeedBadge();
+        if (state.broker.connected && state.broker.liveExec) fetchLiveMetaApiFeed(true);
         addEaLog('AurumAI EA initialized · XAU/USD M5 · CPI Dec 10 armed', 'info');
         bindEvents();
         renderAllDynamic();
