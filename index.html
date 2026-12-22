@@ -1323,12 +1323,34 @@
       }
 
       function updateFeedBadge() {
+        if (state.broker.connected && state.broker.liveExec) {
+          setFeedBadgeState(liveFeedConnectedOnce ? 'live' : 'connecting');
+        } else {
+          liveFeedConnectedOnce = false;
+          lastLiveFeedError = '';
+          setFeedBadgeState('sim');
+        }
+      }
+
+      let liveFetchBusy = false;
+      let lastLiveFeedError = '';
+      let liveFeedConnectedOnce = false;
+      function setFeedBadgeState(mode) {
         const dot = document.getElementById('feed-dot');
         const lbl = document.getElementById('feed-label');
-        if (state.broker.connected && state.broker.liveExec) {
+        if (!dot || !lbl) return;
+        if (mode === 'live') {
           dot.className = 'inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
           lbl.textContent = 'LIVE MT5 FEED';
           lbl.className = 'text-emerald-400 font-semibold';
+        } else if (mode === 'error') {
+          dot.className = 'inline-block w-1.5 h-1.5 rounded-full bg-rose-400';
+          lbl.textContent = 'FEED ERROR';
+          lbl.className = 'text-rose-400 font-semibold';
+        } else if (mode === 'connecting') {
+          dot.className = 'inline-block w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse';
+          lbl.textContent = 'CONNECTING...';
+          lbl.className = 'text-amber-300 font-semibold';
         } else {
           dot.className = 'inline-block w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse';
           lbl.textContent = 'SIMULATED FEED';
@@ -1336,7 +1358,6 @@
         }
       }
 
-      let liveFetchBusy = false;
       async function fetchLiveMetaApiFeed(includeCandles = false) {
         if (liveFetchBusy) return;
         liveFetchBusy = true;
@@ -1352,27 +1373,58 @@
           const url = `/api/price?symbol=${sym}&region=${reg}&tf=${tf}&candles=${includeCandles ? '1' : '0'}`;
 
           const res = await fetch(url, { headers });
-          if (!res.ok) return;
-          const data = await res.json();
+          const rawText = await res.text();
+          let data = null;
+          try { data = JSON.parse(rawText); } catch (_) {}
+
+          if (!res.ok) {
+            const errMsg = (data && data.error) ? data.error : `HTTP ${res.status} from /api/price`;
+            setFeedBadgeState('error');
+            if (errMsg !== lastLiveFeedError) {
+              lastLiveFeedError = errMsg;
+              addEaLog(`LIVE FEED ERROR: ${errMsg}`, 'warn');
+            }
+            return;
+          }
+          if (!data || typeof data.bid !== 'number' || typeof data.ask !== 'number') {
+            const errMsg = 'Invalid /api/price response (no bid/ask)';
+            setFeedBadgeState('error');
+            if (errMsg !== lastLiveFeedError) {
+              lastLiveFeedError = errMsg;
+              addEaLog(`LIVE FEED ERROR: ${errMsg}`, 'warn');
+            }
+            return;
+          }
+
+          lastLiveFeedError = '';
+          setFeedBadgeState('live');
+          if (!liveFeedConnectedOnce) {
+            liveFeedConnectedOnce = true;
+            addEaLog(`LIVE FEED OK: ${state.broker.symbol} @ ${data.bid.toFixed(2)}`, 'buy');
+          }
 
           if (Array.isArray(data.candles) && data.candles.length >= 10) {
             state.candles = data.candles;
           }
-          if (typeof data.bid === 'number' && typeof data.ask === 'number') {
-            state.bid = data.bid;
-            state.spreadPips = Number(((data.ask - data.bid) * 10).toFixed(1));
-            const last = state.candles[state.candles.length - 1];
-            if (last) {
-              last.close = data.bid;
-              if (data.bid > last.high) last.high = data.bid;
-              if (data.bid < last.low) last.low = data.bid;
-            }
-            computeIndicators();
-            evaluatePositionsOnTick();
-            evaluateEaAutoTrade();
-            renderLiveTickUI();
+          state.bid = data.bid;
+          state.spreadPips = Number(((data.ask - data.bid) * 10).toFixed(1));
+          const last = state.candles[state.candles.length - 1];
+          if (last) {
+            last.close = data.bid;
+            if (data.bid > last.high) last.high = data.bid;
+            if (data.bid < last.low) last.low = data.bid;
           }
-        } catch (_) {
+          computeIndicators();
+          evaluatePositionsOnTick();
+          evaluateEaAutoTrade();
+          renderLiveTickUI();
+        } catch (err) {
+          const errMsg = err && err.message ? err.message : 'Network error';
+          setFeedBadgeState('error');
+          if (errMsg !== lastLiveFeedError) {
+            lastLiveFeedError = errMsg;
+            addEaLog(`LIVE FEED ERROR: ${errMsg}`, 'warn');
+          }
         } finally {
           liveFetchBusy = false;
         }
