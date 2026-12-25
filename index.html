@@ -521,6 +521,29 @@
             </div>
           </div>
 
+          <!-- Daily Trading Window (SAST) -->
+          <div class="pt-2 border-t border-slate-800/80 space-y-2">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-xs font-medium text-slate-200">Daily Trading Window (SAST)</div>
+                <div id="sched-status-lbl" class="text-[10px] font-mono text-emerald-400">Active: 10:00 – 17:00 SAST</div>
+              </div>
+              <button id="btn-toggle-sched" type="button" class="w-11 h-6 rounded-full transition-colors relative bg-emerald-500">
+                <span id="sched-knob" class="block w-4 h-4 rounded-full bg-white transition-transform translate-x-6"></span>
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label for="inp-sched-start" class="block text-[10px] text-slate-400 mb-1">Start Time</label>
+                <input id="inp-sched-start" type="time" value="10:00" class="w-full bg-obsidian border border-slate-700 rounded-lg px-2 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-amber-500" />
+              </div>
+              <div>
+                <label for="inp-sched-end" class="block text-[10px] text-slate-400 mb-1">Stop Time</label>
+                <input id="inp-sched-end" type="time" value="17:00" class="w-full bg-obsidian border border-slate-700 rounded-lg px-2 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-amber-500" />
+              </div>
+            </div>
+          </div>
+
           <!-- Trailing Stop Toggle -->
           <div class="flex items-center justify-between pt-2 border-t border-slate-800/80">
             <div>
@@ -712,8 +735,9 @@
           <div>
             <label for="inp-live-exec" class="block text-[10px] text-slate-400 mb-1">Order Routing</label>
             <select id="inp-live-exec" class="w-full bg-obsidian border border-slate-700 rounded-xl px-2.5 py-2 text-xs font-mono text-emerald-300 focus:outline-none">
-              <option value="SIM">Simulated Paper</option>
-              <option value="LIVE">Live MetaApi (/api/trade)</option>
+              <option value="FREE">Free Live Signals ($0)</option>
+              <option value="LIVE">Auto-Trade (MetaApi)</option>
+              <option value="SIM">Offline Simulator</option>
             </select>
           </div>
         </div>
@@ -757,8 +781,8 @@
       'use strict';
 
       // ==================== STATE ====================
-      const BASE_GOLD_PRICE = 3782.90;
-      const PREV_CLOSE = 3793.40;
+      const BASE_GOLD_PRICE = 3630.04;
+      const PREV_CLOSE = 3607.01;
       const CPI_TARGET_UTC = Date.parse('2027-01-08T13:30:00Z'); // Next US NFP 08:30 ET / 15:30 SAST
 
       const FX_RATES = {
@@ -788,6 +812,7 @@
           symbol: 'XAUUSDm',
           region: 'vint-hill',
           liveExec: false,
+          feedMode: 'FREE',
           metaApiToken: '',
           metaApiAccountId: ''
         },
@@ -822,6 +847,9 @@
           newsGuardMode: 'AUTO_PAUSE', // AUTO_PAUSE | STRADDLE | PULLBACK
           newsWindowMins: 30,
           trailingStop: true,
+          scheduleEnabled: true,
+          scheduleStart: '10:00',
+          scheduleEnd: '17:00',
           lastTradeTick: 0,
           logs: []
         },
@@ -1258,8 +1286,45 @@
         toClose.forEach(item => closePosition(item.id, item.reason));
       }
 
+      function getSastHHMM() {
+        const now = new Date();
+        const shifted = new Date(now.getTime() + 2 * 3600 * 1000);
+        const hh = String(shifted.getUTCHours()).padStart(2, '0');
+        const mm = String(shifted.getUTCMinutes()).padStart(2, '0');
+        return `${hh}:${mm}`;
+      }
+
+      function isInsideTradingWindow() {
+        if (!state.ea.scheduleEnabled) return true;
+        const cur = getSastHHMM();
+        const start = state.ea.scheduleStart || '10:00';
+        const end = state.ea.scheduleEnd || '17:00';
+        if (start <= end) return cur >= start && cur <= end;
+        return cur >= start || cur <= end;
+      }
+
+      function renderScheduleStatus() {
+        const lbl = document.getElementById('sched-status-lbl');
+        const btn = document.getElementById('btn-toggle-sched');
+        const knob = document.getElementById('sched-knob');
+        if (!lbl || !btn || !knob) return;
+        btn.className = `w-11 h-6 rounded-full transition-colors relative ${state.ea.scheduleEnabled ? 'bg-emerald-500' : 'bg-slate-700'}`;
+        knob.className = `block w-4 h-4 rounded-full bg-white transition-transform ${state.ea.scheduleEnabled ? 'translate-x-6' : 'translate-x-1'}`;
+        if (!state.ea.scheduleEnabled) {
+          lbl.textContent = '24/5 (Schedule OFF)';
+          lbl.className = 'text-[10px] font-mono text-slate-400';
+        } else if (isInsideTradingWindow()) {
+          lbl.textContent = `IN WINDOW (${state.ea.scheduleStart}–${state.ea.scheduleEnd} SAST)`;
+          lbl.className = 'text-[10px] font-mono text-emerald-400';
+        } else {
+          lbl.textContent = `STANDBY until ${state.ea.scheduleStart} SAST`;
+          lbl.className = 'text-[10px] font-mono text-amber-400';
+        }
+      }
+
       function evaluateEaAutoTrade() {
         if (!state.ea.enabled) return;
+        if (!isInsideTradingWindow()) return;
 
         // Check news pause
         if (state.shock.active && state.ea.newsGuardMode === 'AUTO_PAUSE') {
@@ -1323,7 +1388,9 @@
       }
 
       function updateFeedBadge() {
-        if (state.broker.connected && state.broker.liveExec) {
+        if (state.broker.feedMode === 'FREE') {
+          setFeedBadgeState('free');
+        } else if (state.broker.connected && state.broker.liveExec) {
           setFeedBadgeState(liveFeedConnectedOnce ? 'live' : 'connecting');
         } else {
           liveFeedConnectedOnce = false;
@@ -1347,6 +1414,10 @@
           dot.className = 'inline-block w-1.5 h-1.5 rounded-full bg-rose-400';
           lbl.textContent = 'FEED ERROR';
           lbl.className = 'text-rose-400 font-semibold';
+        } else if (mode === 'free') {
+          dot.className = 'inline-block w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse';
+          lbl.textContent = 'LIVE SIGNALS ($0)';
+          lbl.className = 'text-sky-400 font-semibold';
         } else if (mode === 'connecting') {
           dot.className = 'inline-block w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse';
           lbl.textContent = 'CONNECTING...';
@@ -1355,6 +1426,68 @@
           dot.className = 'inline-block w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse';
           lbl.textContent = 'SIMULATED FEED';
           lbl.className = '';
+        }
+      }
+
+      let freeFetchBusy = false;
+      async function fetchFreeGoldPrice() {
+        if (freeFetchBusy) return;
+        freeFetchBusy = true;
+        try {
+          let bid = null, ask = null;
+          try {
+            const res = await fetch('https://api.gold-api.com/price/XAU');
+            if (res.ok) {
+              const d = await res.json();
+              if (typeof d.price === 'number') {
+                bid = Number((d.price - 0.12).toFixed(2));
+                ask = Number((d.price + 0.13).toFixed(2));
+              }
+            }
+          } catch (_) {}
+
+          if (bid === null) {
+            const r2 = await fetch('/api/price?source=free');
+            if (r2.ok) {
+              const d2 = await r2.json();
+              if (typeof d2.bid === 'number' && typeof d2.ask === 'number') {
+                bid = d2.bid;
+                ask = d2.ask;
+              }
+            }
+          }
+
+          if (bid !== null && ask !== null) {
+            setFeedBadgeState('free');
+            const firstSync = Math.abs(state.bid - bid) > 40;
+            state.bid = bid;
+            state.spreadPips = Number(((ask - bid) * 10).toFixed(1));
+            if (firstSync) {
+              // Recenter candles around real spot price once
+              const diff = bid - state.candles[state.candles.length - 1].close;
+              state.candles.forEach(c => {
+                c.open += diff; c.high += diff; c.low += diff; c.close += diff;
+              });
+              addEaLog(`LIVE SIGNALS OK: XAU/USD @ ${bid.toFixed(2)} (free feed)`, 'buy');
+            }
+            const last = state.candles[state.candles.length - 1];
+            if (last) {
+              last.close = bid;
+              if (bid > last.high) last.high = bid;
+              if (bid < last.low) last.low = bid;
+            }
+            if (state.tickCount % 4 === 0) {
+              state.candles.push({ open: bid, high: bid + 0.15, low: bid - 0.15, close: bid });
+              if (state.candles.length > 52) state.candles.shift();
+            }
+            computeIndicators();
+            evaluatePositionsOnTick();
+            evaluateEaAutoTrade();
+            renderLiveTickUI();
+          }
+        } catch (_) {
+        } finally {
+          freeFetchBusy = false;
         }
       }
 
@@ -1432,8 +1565,17 @@
 
       // ==================== TICK LOOP ====================
       function stepMarketTick() {
+        if (state.broker.feedMode === 'FREE' && !state.shock.active) {
+          state.tickCount++;
+          if (state.tickCount % 2 === 1) fetchFreeGoldPrice();
+          return;
+        }
         if (state.broker.connected && state.broker.liveExec && !state.shock.active) {
           state.tickCount++;
+          if (!isInsideTradingWindow()) {
+            if (state.tickCount % 10 === 1) renderScheduleStatus();
+            return;
+          }
           fetchLiveMetaApiFeed(state.tickCount % 15 === 1);
           return;
         }
@@ -1632,7 +1774,7 @@
         document.getElementById('header-broker-lbl').textContent = b.connected ? `${b.name}` : b.name;
         document.getElementById('broker-dot').className = `w-1.5 h-1.5 rounded-full ${b.connected ? 'bg-emerald-400' : 'bg-amber-400'}`;
         document.getElementById('master-broker-sub').textContent = b.connected
-          ? `${b.name} ${b.type} #${b.login} · ${b.symbol} (${b.liveExec ? 'LIVE API' : 'Sim Bridge'})`
+          ? `${b.name} ${b.type} #${b.login} · ${b.feedMode === 'FREE' ? 'SIGNALS $0' : b.liveExec ? 'LIVE API' : 'SIM'}`
           : `${b.name} · Paper Mode · ${state.currency}`;
         document.getElementById('ea-broker-summary').textContent = b.connected
           ? `${b.name} · ${b.type} #${b.login} (Connected Sim)`
@@ -1942,7 +2084,7 @@
           document.getElementById('inp-metaapi-token').value = state.broker.metaApiToken;
           document.getElementById('inp-metaapi-account-id').value = state.broker.metaApiAccountId;
           document.getElementById('inp-broker-symbol').value = state.broker.symbol;
-          document.getElementById('inp-live-exec').value = state.broker.liveExec ? 'LIVE' : 'SIM';
+          document.getElementById('inp-live-exec').value = state.broker.feedMode || (state.broker.liveExec ? 'LIVE' : 'FREE');
           renderBrokerUI();
           document.getElementById('broker-modal').classList.remove('hidden');
         }
@@ -2003,14 +2145,17 @@
           state.broker.metaApiToken = document.getElementById('inp-metaapi-token').value.trim();
           state.broker.metaApiAccountId = document.getElementById('inp-metaapi-account-id').value.trim();
           state.broker.symbol = (document.getElementById('inp-broker-symbol').value || 'XAUUSDm').trim();
-          state.broker.liveExec = document.getElementById('inp-live-exec').value === 'LIVE';
+          const chosenMode = document.getElementById('inp-live-exec').value;
+          state.broker.feedMode = chosenMode;
+          state.broker.liveExec = chosenMode === 'LIVE';
           state.broker.connected = true;
           const cur = document.getElementById('inp-broker-currency').value;
           setCurrency(cur);
           document.getElementById('broker-modal').classList.add('hidden');
           saveBrokerToStorage();
           updateFeedBadge();
-          if (state.broker.liveExec) fetchLiveMetaApiFeed(true);
+          if (state.broker.feedMode === 'FREE') fetchFreeGoldPrice();
+          else if (state.broker.liveExec) fetchLiveMetaApiFeed(true);
           addEaLog(`Linked ${state.broker.name} ${state.broker.platform} (${state.broker.server}) #${state.broker.login} [${cur}]`, 'info');
           showToast(`Connected ${state.broker.name} #${state.broker.login} (${cur})`);
         });
@@ -2152,6 +2297,22 @@
           addEaLog(`News blackout window set to ±${state.ea.newsWindowMins}m`, 'info');
         });
 
+        document.getElementById('btn-toggle-sched').addEventListener('click', () => {
+          state.ea.scheduleEnabled = !state.ea.scheduleEnabled;
+          renderScheduleStatus();
+          addEaLog(`Schedule ${state.ea.scheduleEnabled ? 'ON (' + state.ea.scheduleStart + '–' + state.ea.scheduleEnd + ' SAST)' : 'OFF (manual Start/Stop)'}`, 'info');
+        });
+        document.getElementById('inp-sched-start').addEventListener('change', (e) => {
+          state.ea.scheduleStart = e.target.value || '10:00';
+          renderScheduleStatus();
+          addEaLog(`Daily start time set to ${state.ea.scheduleStart} SAST`, 'info');
+        });
+        document.getElementById('inp-sched-end').addEventListener('change', (e) => {
+          state.ea.scheduleEnd = e.target.value || '17:00';
+          renderScheduleStatus();
+          addEaLog(`Daily stop time set to ${state.ea.scheduleEnd} SAST`, 'info');
+        });
+
         document.getElementById('btn-toggle-trail').addEventListener('click', () => {
           state.ea.trailingStop = !state.ea.trailingStop;
           const btn = document.getElementById('btn-toggle-trail');
@@ -2218,10 +2379,12 @@
         document.getElementById('sel-currency').value = state.currency;
         generateInitialCandles(state.timeframe);
         updateFeedBadge();
-        if (state.broker.connected && state.broker.liveExec) fetchLiveMetaApiFeed(true);
+        if (state.broker.feedMode === 'FREE') fetchFreeGoldPrice();
+        else if (state.broker.connected && state.broker.liveExec) fetchLiveMetaApiFeed(true);
         addEaLog('AurumAI EA initialized · XAU/USD M5 · CPI Dec 10 armed', 'info');
         bindEvents();
         renderAllDynamic();
+        renderScheduleStatus();
         switchTab('trade');
         updateClocks();
 
