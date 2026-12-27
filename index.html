@@ -332,40 +332,18 @@
           </div>
         </div>
 
-        <!-- Interactive CPI & NFP Shock Simulator -->
-        <div class="bg-panel rounded-2xl border border-slate-800/80 p-3.5 space-y-3">
+        <!-- Event Focus Mode Rules Summary -->
+        <div class="bg-panel rounded-2xl border border-slate-800/80 p-3.5 space-y-2">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
-              <i data-lucide="activity" class="w-4 h-4 text-amber-400"></i>
-              <span class="text-xs font-bold uppercase tracking-wide text-white">CPI &amp; NFP Shock Simulator</span>
+              <i data-lucide="shield-alert" class="w-4 h-4 text-amber-400"></i>
+              <span class="text-xs font-bold uppercase tracking-wide text-white">Event Focus Mode</span>
             </div>
-            <span class="text-[10px] font-mono text-slate-400">Tests EA Guard</span>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">ARMED</span>
           </div>
-
-          <div class="grid grid-cols-3 gap-1.5" id="sim-event-btns">
-            <button data-event="CPI" type="button" class="sim-event-btn py-2 rounded-xl text-xs font-semibold border transition-colors">US CPI</button>
-            <button data-event="NFP" type="button" class="sim-event-btn py-2 rounded-xl text-xs font-semibold border transition-colors">US NFP</button>
-            <button data-event="FOMC" type="button" class="sim-event-btn py-2 rounded-xl text-xs font-semibold border transition-colors">FOMC</button>
-          </div>
-
-          <div class="grid grid-cols-3 gap-1.5" id="sim-scenario-btns">
-            <button data-scenario="COOL" type="button" class="sim-scen-btn py-2 px-1.5 rounded-xl text-[11px] font-semibold border transition-colors">Cool / Weak<br><span class="text-[10px] font-normal text-emerald-400">Gold Spike ↑</span></button>
-            <button data-scenario="HOT" type="button" class="sim-scen-btn py-2 px-1.5 rounded-xl text-[11px] font-semibold border transition-colors">Hot / Beat<br><span class="text-[10px] font-normal text-rose-400">Gold Drop ↓</span></button>
-            <button data-scenario="WHIPSAW" type="button" class="sim-scen-btn py-2 px-1.5 rounded-xl text-[11px] font-semibold border transition-colors">Whip-Saw<br><span class="text-[10px] font-normal text-amber-400">Sweep Both ↕</span></button>
-          </div>
-
-          <button id="btn-run-shock" type="button" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-amber-500/20">
-            <i data-lucide="flame" class="w-4 h-4"></i>
-            <span>Trigger Live News Shock on Chart</span>
-          </button>
-
-          <div id="shock-status-box" class="hidden rounded-xl bg-obsidian border border-amber-500/40 p-2.5 text-xs">
-            <div class="flex items-center justify-between font-mono text-amber-400 font-bold mb-1">
-              <span id="shock-title">NEWS RELEASE IN PROGRESS</span>
-              <span id="shock-spread-warn">SPR: 5.5p</span>
-            </div>
-            <p id="shock-desc" class="text-slate-300 text-[11px]"></p>
-          </div>
+          <p class="text-[11px] text-slate-300 leading-relaxed">
+            Normal Gold scalping runs continuously during your trading window. When a high-impact release (<strong class="text-white">CPI, NFP, or FOMC</strong>) enters your blackout window, the EA automatically switches into your chosen <strong class="text-amber-300">News Guard</strong> mode in <strong>EA Bot</strong> and resumes normal scalping once spreads normalize.
+          </p>
         </div>
 
         <!-- Grounded Macro Calendar List -->
@@ -504,6 +482,28 @@
             <input id="rng-min-conf" type="range" min="55" max="90" step="1" value="72" class="w-full" />
           </div>
 
+          <!-- Dynamic Multi-Trade Scaling (1-5) & Basket TP -->
+          <div class="pt-2 border-t border-slate-800/80 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-amber-400 uppercase tracking-wide">Basket Scalping Engine</span>
+              <span class="text-[10px] font-mono text-slate-400">Up to 5 trades</span>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-300">Max Open Trades (Dynamic)</span>
+                <span id="lbl-max-trades" class="font-mono text-emerald-400 font-semibold">5 trades</span>
+              </div>
+              <input id="rng-max-trades" type="range" min="1" max="5" step="1" value="5" class="w-full" />
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-300">Basket Take Profit (Close All)</span>
+                <span id="lbl-basket-tp" class="font-mono text-emerald-400 font-semibold">$10.00</span>
+              </div>
+              <input id="rng-basket-tp" type="range" min="1" max="150" step="1" value="10" class="w-full" />
+            </div>
+          </div>
+
           <!-- CPI / NFP News Guard Behavior -->
           <div class="pt-2 border-t border-slate-800/80 space-y-2">
             <div class="flex items-center justify-between">
@@ -553,37 +553,6 @@
             <button id="btn-toggle-trail" type="button" class="w-11 h-6 rounded-full transition-colors relative bg-emerald-500">
               <span id="trail-knob" class="block w-4 h-4 rounded-full bg-white transition-transform translate-x-6"></span>
             </button>
-          </div>
-        </div>
-
-        <!-- 1-Tap EA Backtester (R150 / R500 Stress Test) -->
-        <div class="bg-panel rounded-2xl border border-slate-800/80 p-3.5 space-y-2.5">
-          <div class="flex items-center justify-between">
-            <div>
-              <div class="text-xs font-bold uppercase tracking-wide text-white">EA Strategy Backtester</div>
-              <div class="text-[10px] text-slate-400">Tests 100 M5 candles + CPI/NFP spike on current balance</div>
-            </div>
-            <button id="btn-run-backtest" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] transition-colors">
-              Run Backtest
-            </button>
-          </div>
-          <div id="backtest-results" class="hidden grid grid-cols-4 gap-1.5 text-center pt-1">
-            <div class="bg-obsidian rounded-xl p-2 border border-slate-800">
-              <div class="text-[9px] text-slate-500">TRADES</div>
-              <div id="bt-trades" class="font-mono text-xs font-bold text-white mt-0.5">0</div>
-            </div>
-            <div class="bg-obsidian rounded-xl p-2 border border-slate-800">
-              <div class="text-[9px] text-slate-500">WIN RATE</div>
-              <div id="bt-winrate" class="font-mono text-xs font-bold text-emerald-400 mt-0.5">0%</div>
-            </div>
-            <div class="bg-obsidian rounded-xl p-2 border border-slate-800">
-              <div class="text-[9px] text-slate-500">MAX DD</div>
-              <div id="bt-dd" class="font-mono text-xs font-bold text-rose-400 mt-0.5">0%</div>
-            </div>
-            <div class="bg-obsidian rounded-xl p-2 border border-slate-800">
-              <div class="text-[9px] text-slate-500">FINAL</div>
-              <div id="bt-final" class="font-mono text-xs font-bold text-amber-400 mt-0.5">--</div>
-            </div>
           </div>
         </div>
 
@@ -737,7 +706,6 @@
             <select id="inp-live-exec" class="w-full bg-obsidian border border-slate-700 rounded-xl px-2.5 py-2 text-xs font-mono text-emerald-300 focus:outline-none">
               <option value="FREE">Free Live Signals ($0)</option>
               <option value="LIVE">Auto-Trade (MetaApi)</option>
-              <option value="SIM">Offline Simulator</option>
             </select>
           </div>
         </div>
@@ -847,6 +815,8 @@
           newsGuardMode: 'AUTO_PAUSE', // AUTO_PAUSE | STRADDLE | PULLBACK
           newsWindowMins: 30,
           trailingStop: true,
+          maxOpenTrades: 5,
+          basketTpUsd: 10.0,
           scheduleEnabled: true,
           scheduleStart: '10:00',
           scheduleEnd: '17:00',
@@ -1201,11 +1171,11 @@
           addEaLog(`OPEN ${side} ${lots.toFixed(2)} @ ${fmtPrice(entry)} | SL ${fmtPrice(sl)} TP ${fmtPrice(tp)}`, side === 'BUY' ? 'buy' : 'sell');
         }
         if (state.broker.connected && state.broker.liveExec) {
-          sendLiveMetaApiTrade(side, lots, sl, tp);
+          sendLiveMetaApiTrade(pos, side, lots, sl, tp);
         }
       }
 
-      async function sendLiveMetaApiTrade(side, volume, stopLoss, takeProfit) {
+      async function sendLiveMetaApiTrade(posRef, side, volume, stopLoss, takeProfit) {
         try {
           const headers = { 'Content-Type': 'application/json' };
           if (state.broker.metaApiToken) headers['x-metaapi-token'] = state.broker.metaApiToken;
@@ -1229,6 +1199,7 @@
             addEaLog(`MT5 REJECT: ${errMsg}`, 'warn');
             showToast(`MT5 Error: ${errMsg}`);
           } else {
+            if (posRef && (data.positionId || data.orderId)) posRef.mt5PositionId = String(data.positionId || data.orderId);
             addEaLog(`MT5 EXECUTED #${data.orderId || data.positionId || 'OK'} (${state.broker.symbol})`, 'buy');
             showToast(`MT5 Order Placed: #${data.orderId || 'OK'}`);
           }
@@ -1260,6 +1231,30 @@
         if (pos.source !== 'MANUAL') {
           addEaLog(`CLOSE ${pos.side} (${reason}) ${fmtMoney(pnl)}`, pnl >= 0 ? 'buy' : 'sell');
         }
+        if (state.broker.connected && state.broker.liveExec && pos.mt5PositionId) {
+          closeLiveMetaApiPosition(pos.mt5PositionId);
+        }
+      }
+
+      async function closeLiveMetaApiPosition(positionId) {
+        try {
+          const headers = { 'Content-Type': 'application/json' };
+          if (state.broker.metaApiToken) headers['x-metaapi-token'] = state.broker.metaApiToken;
+          if (state.broker.metaApiAccountId) headers['x-metaapi-account-id'] = state.broker.metaApiAccountId;
+          const res = await fetch('/api/close', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ positionId, region: state.broker.region || 'new-york' })
+          });
+          const data = await res.json();
+          if (!res.ok || data.error) {
+            addEaLog(`MT5 CLOSE ERR: ${data.error || res.status}`, 'warn');
+          } else {
+            addEaLog(`MT5 CLOSED #${positionId}`, 'info');
+          }
+        } catch (err) {
+          addEaLog(`Close bridge error: ${err.message}`, 'warn');
+        }
       }
 
       function evaluatePositionsOnTick() {
@@ -1284,6 +1279,18 @@
           }
         });
         toClose.forEach(item => closePosition(item.id, item.reason));
+
+        // Basket Take Profit: close ALL open trades once combined floating PnL hits target
+        if (state.openPositions.length >= 2 && state.ea.basketTpUsd > 0) {
+          let totalFloat = 0;
+          state.openPositions.forEach(p => { totalFloat += getFloatingPnl(p); });
+          if (totalFloat >= state.ea.basketTpUsd) {
+            addEaLog(`BASKET TP HIT: ${fmtMoney(totalFloat)} >= ${fmtMoney(state.ea.basketTpUsd)} (${state.openPositions.length} trades)`, 'buy');
+            const ids = state.openPositions.map(p => p.id);
+            ids.forEach(id => closePosition(id, 'Basket TP'));
+            showToast(`Basket TP banked ${fmtMoney(totalFloat)}!`);
+          }
+        }
       }
 
       function getSastHHMM() {
@@ -1348,8 +1355,17 @@
           return;
         }
 
-        if (state.openPositions.length >= 2) return;
-        if (state.tickCount - state.ea.lastTradeTick < 7) return;
+        const maxTrades = Math.max(1, Math.min(5, Number(state.ea.maxOpenTrades) || 5));
+        if (state.openPositions.length >= maxTrades) return;
+
+        // Safety gate when scaling past 1 trade: only add if existing basket isn't in deep drawdown
+        if (state.openPositions.length >= 1) {
+          let basketFloat = 0;
+          state.openPositions.forEach(p => { basketFloat += getFloatingPnl(p); });
+          const maxBasketDd = Math.max(1.5, state.balance * (state.ea.riskPct / 100) * 1.5);
+          if (basketFloat < -maxBasketDd) return;
+        }
+        if (state.tickCount - state.ea.lastTradeTick < 5) return;
 
         const sig = state.aiSignal;
         if (sig.confidence < state.ea.minConfidence) return;
@@ -1372,7 +1388,17 @@
         try {
           localStorage.setItem('aurum_broker_v1', JSON.stringify({
             currency: state.currency,
-            broker: state.broker
+            broker: state.broker,
+            ea: {
+              maxOpenTrades: state.ea.maxOpenTrades,
+              basketTpUsd: state.ea.basketTpUsd,
+              scheduleEnabled: state.ea.scheduleEnabled,
+              scheduleStart: state.ea.scheduleStart,
+              scheduleEnd: state.ea.scheduleEnd,
+              riskPct: state.ea.riskPct,
+              minConfidence: state.ea.minConfidence,
+              maxSpreadPips: state.ea.maxSpreadPips
+            }
           }));
         } catch (_) {}
       }
@@ -1384,6 +1410,7 @@
           const saved = JSON.parse(raw);
           if (saved.currency && FX_RATES[saved.currency]) state.currency = saved.currency;
           if (saved.broker) Object.assign(state.broker, saved.broker);
+          if (saved.ea) Object.assign(state.ea, saved.ea);
         } catch (_) {}
       }
 
@@ -1593,10 +1620,8 @@
           state.shock.ticksLeft--;
           if (state.shock.ticksLeft <= 0) {
             state.shock.active = false;
-            document.getElementById('shock-status-box').classList.add('hidden');
             addEaLog(`${state.shock.eventLabel} shock settled. Spread normalizing.`, 'info');
           } else {
-            document.getElementById('shock-spread-warn').textContent = `SPR: ${state.spreadPips.toFixed(1)}p`;
           }
         } else {
           state.spreadPips = Number((1.4 + Math.random() * 0.9).toFixed(1));
@@ -1912,16 +1937,6 @@
         }
       }
 
-      function renderEventSelectors() {
-        document.querySelectorAll('.sim-event-btn').forEach(b => {
-          const active = b.dataset.event === state.simEvent;
-          b.className = `sim-event-btn py-2 rounded-xl text-xs font-semibold border transition-colors ${active ? 'bg-amber-500/20 text-amber-300 border-amber-500' : 'bg-obsidian text-slate-300 border-slate-800'}`;
-        });
-        document.querySelectorAll('.sim-scen-btn').forEach(b => {
-          const active = b.dataset.scenario === state.simScenario;
-          b.className = `sim-scen-btn py-2 px-1.5 rounded-xl text-[11px] font-semibold border transition-colors ${active ? 'bg-amber-500/20 text-white border-amber-500' : 'bg-obsidian text-slate-300 border-slate-800'}`;
-        });
-      }
 
       function renderEaSelectors() {
         document.querySelectorAll('.ea-mode-btn').forEach(b => {
@@ -1955,8 +1970,13 @@
         renderOpenPositions();
         renderHeaderEaPill();
         renderExecutionControls();
-        renderEventSelectors();
         renderEaSelectors();
+        document.getElementById('rng-max-trades').value = state.ea.maxOpenTrades;
+        document.getElementById('lbl-max-trades').textContent = `${state.ea.maxOpenTrades} ${state.ea.maxOpenTrades === 1 ? 'trade' : 'trades'}`;
+        document.getElementById('rng-basket-tp').value = state.ea.basketTpUsd;
+        document.getElementById('lbl-basket-tp').textContent = fmtMoney(state.ea.basketTpUsd);
+        document.getElementById('inp-sched-start').value = state.ea.scheduleStart;
+        document.getElementById('inp-sched-end').value = state.ea.scheduleEnd;
         renderJournal();
       }
 
@@ -2192,78 +2212,6 @@
           });
         });
 
-        // 1-Tap EA Backtester (100 M5 Candles + CPI/NFP Spike)
-        document.getElementById('btn-run-backtest').addEventListener('click', () => {
-          let simBal = state.balance;
-          let peak = simBal;
-          let maxDd = 0;
-          let wins = 0;
-          let trades = 0;
-          const riskFrac = state.ea.riskPct / 100;
-          const winProb = Math.min(0.74, 0.48 + (state.ea.minConfidence - 55) * 0.005);
-
-          for (let i = 0; i < 100; i++) {
-            const isNewsBar = (i === 35 || i === 75);
-            if (isNewsBar && state.ea.newsGuardMode === 'AUTO_PAUSE') continue;
-            if (Math.random() > 0.34) continue;
-            trades++;
-            const riskAmt = simBal * riskFrac;
-            const isWin = Math.random() < winProb;
-            const pnl = isWin ? riskAmt * 1.85 : -riskAmt;
-            simBal = Math.max(0, simBal + pnl);
-            if (isWin) wins++;
-            if (simBal > peak) peak = simBal;
-            const dd = peak > 0 ? ((peak - simBal) / peak) * 100 : 0;
-            if (dd > maxDd) maxDd = dd;
-            if (simBal <= 0) break;
-          }
-          const wr = trades > 0 ? (wins / trades) * 100 : 0;
-          document.getElementById('bt-trades').textContent = String(trades);
-          document.getElementById('bt-winrate').textContent = `${wr.toFixed(1)}%`;
-          document.getElementById('bt-dd').textContent = `${maxDd.toFixed(1)}%`;
-          document.getElementById('bt-final').textContent = fmtMoney(simBal);
-          document.getElementById('backtest-results').classList.remove('hidden');
-          addEaLog(`Backtest (100 M5): ${trades} trades · ${wr.toFixed(0)}% WR · MaxDD ${maxDd.toFixed(1)}% -> ${fmtMoney(simBal)}`, 'info');
-          showToast(`Backtest complete: ${wr.toFixed(1)}% Win Rate`);
-        });
-
-        // Events Tab
-        document.querySelectorAll('.sim-event-btn').forEach(b => {
-          b.addEventListener('click', () => {
-            state.simEvent = b.dataset.event;
-            renderEventSelectors();
-          });
-        });
-        document.querySelectorAll('.sim-scen-btn').forEach(b => {
-          b.addEventListener('click', () => {
-            state.simScenario = b.dataset.scenario;
-            renderEventSelectors();
-          });
-        });
-
-        document.getElementById('btn-run-shock').addEventListener('click', () => {
-          state.shock.active = true;
-          state.shock.ticksLeft = 8;
-          state.shock.whipsaw = state.simScenario === 'WHIPSAW';
-          state.shock.direction = state.simScenario === 'COOL' ? 1 : -1;
-          state.shock.eventLabel = `${state.simEvent} (${state.simScenario})`;
-
-          const box = document.getElementById('shock-status-box');
-          box.classList.remove('hidden');
-          document.getElementById('shock-title').textContent = `LIVE SHOCK: ${state.shock.eventLabel}`;
-          document.getElementById('shock-desc').textContent = state.ea.newsGuardMode === 'AUTO_PAUSE'
-            ? 'Spread widened. EA News Guard has auto-paused entries to protect capital.'
-            : 'Spread widened. EA executing macro volatility rules.';
-
-          addEaLog(`SIMULATED ${state.shock.eventLabel} RELEASE!`, 'warn');
-          if (state.ea.enabled && state.ea.newsGuardMode === 'STRADDLE' && state.openPositions.length < 2) {
-            const side = state.shock.direction >= 0 ? 'BUY' : 'SELL';
-            openTrade(side, Math.min(0.20, state.lotSize), 6.0, 14.0, 'NEWS', `${state.simEvent} Straddle`);
-          }
-          switchTab('trade');
-          showToast(`Triggered ${state.shock.eventLabel} shock on XAU/USD!`);
-        });
-
         // EA Bot Settings
         document.querySelectorAll('.ea-mode-btn').forEach(b => {
           b.addEventListener('click', () => {
@@ -2291,6 +2239,17 @@
         document.getElementById('rng-min-conf').addEventListener('input', (e) => {
           state.ea.minConfidence = Number(e.target.value);
           document.getElementById('lbl-min-conf').textContent = `${state.ea.minConfidence}%`;
+          saveBrokerToStorage();
+        });
+        document.getElementById('rng-max-trades').addEventListener('input', (e) => {
+          state.ea.maxOpenTrades = Number(e.target.value);
+          document.getElementById('lbl-max-trades').textContent = `${state.ea.maxOpenTrades} ${state.ea.maxOpenTrades === 1 ? 'trade' : 'trades'}`;
+          saveBrokerToStorage();
+        });
+        document.getElementById('rng-basket-tp').addEventListener('input', (e) => {
+          state.ea.basketTpUsd = Number(e.target.value);
+          document.getElementById('lbl-basket-tp').textContent = fmtMoney(state.ea.basketTpUsd);
+          saveBrokerToStorage();
         });
         document.getElementById('sel-news-window').addEventListener('change', (e) => {
           state.ea.newsWindowMins = Number(e.target.value);
