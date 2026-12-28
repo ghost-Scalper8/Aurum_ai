@@ -18,11 +18,39 @@ async function resolveRegion(token, accountId, requestedRegion) {
   return requestedRegion || 'new-york';
 }
 
+async function fetchFreeGoldSpot() {
+  const r = await fetch('https://api.gold-api.com/price/XAU');
+  if (!r.ok) throw new Error(`Free gold API HTTP ${r.status}`);
+  const d = await r.json();
+  if (typeof d.price !== 'number') throw new Error('Invalid free gold API payload');
+  const spread = 0.25;
+  return {
+    source: 'free',
+    symbol: 'XAU/USD',
+    bid: Number((d.price - spread / 2).toFixed(2)),
+    ask: Number((d.price + spread / 2).toFixed(2)),
+    time: d.updatedAt || new Date().toISOString(),
+    candles: null
+  };
+}
+
 export default async function handler(req, res) {
+  if (req.query.source === 'free') {
+    try {
+      return res.status(200).json(await fetchFreeGoldSpot());
+    } catch (err) {
+      return res.status(502).json({ error: `Free feed error: ${err.message}` });
+    }
+  }
+
   const token = req.headers['x-metaapi-token'] || process.env.METAAPI_TOKEN;
   const accountId = req.headers['x-metaapi-account-id'] || process.env.METAAPI_ACCOUNT_ID;
   if (!token || !accountId) {
-    return res.status(400).json({ error: 'Missing METAAPI_TOKEN or METAAPI_ACCOUNT_ID' });
+    try {
+      return res.status(200).json({ ...(await fetchFreeGoldSpot()), fallbackReason: 'No MetaApi keys configured' });
+    } catch (err) {
+      return res.status(400).json({ error: 'Missing METAAPI_TOKEN or METAAPI_ACCOUNT_ID' });
+    }
   }
 
   const symbol = req.query.symbol || 'XAUUSDm';
@@ -60,6 +88,7 @@ export default async function handler(req, res) {
     }
 
     return res.status(200).json({
+      source: 'metaapi',
       symbol,
       region,
       bid: priceData.bid,
