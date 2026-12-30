@@ -15,7 +15,7 @@ async function resolveRegion(token, accountId, requestedRegion) {
       }
     }
   } catch (_) {}
-  return requestedRegion || 'new-york';
+  return requestedRegion || 'london';
 }
 
 export default async function handler(req, res) {
@@ -29,7 +29,8 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Missing METAAPI_TOKEN or METAAPI_ACCOUNT_ID' });
   }
 
-  const { positionId, region: reqRegion } = req.body || {};
+  const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+  const { positionId, region: reqRegion } = body;
   if (!positionId) {
     return res.status(400).json({ error: 'Missing positionId' });
   }
@@ -50,7 +51,9 @@ export default async function handler(req, res) {
         })
       }
     );
-    const data = await closeRes.json();
+    const raw = await closeRes.text();
+    let data;
+    try { data = JSON.parse(raw); } catch (_) { data = { error: raw.slice(0, 200) || `MetaApi HTTP ${closeRes.status}` }; }
     return res.status(closeRes.status).json(data);
   } catch (err) {
     const detail = (err.cause && (err.cause.code || err.cause.message)) || err.message;

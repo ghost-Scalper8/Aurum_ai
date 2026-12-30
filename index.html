@@ -1199,7 +1199,8 @@
           const rawText = await res.text();
           let data = {};
           try { data = JSON.parse(rawText); } catch (_) { data = { error: rawText.slice(0, 140) || `HTTP ${res.status}` }; }
-          if (!res.ok || data.error || data.stringCode) {
+          const isOkCode = !data.stringCode || data.stringCode === 'TRADE_RETCODE_DONE' || data.stringCode === 'TRADE_RETCODE_DONE_PARTIAL';
+          if (!res.ok || data.error || !isOkCode) {
             const errMsg = data.message || data.error || data.stringCode || `HTTP ${res.status}`;
             addEaLog(`MT5 REJECT: ${errMsg}`, 'warn');
             showToast(`MT5 Error: ${errMsg}`);
@@ -1254,8 +1255,10 @@
           const rawText = await res.text();
           let data = {};
           try { data = JSON.parse(rawText); } catch (_) { data = { error: rawText.slice(0, 140) || `HTTP ${res.status}` }; }
-          if (!res.ok || data.error) {
-            addEaLog(`MT5 CLOSE ERR: ${data.error || res.status}`, 'warn');
+          const isOkClose = !data.stringCode || data.stringCode === 'TRADE_RETCODE_DONE' || data.stringCode === 'TRADE_RETCODE_DONE_PARTIAL';
+          if (!res.ok || data.error || !isOkClose) {
+            const errMsg = data.message || data.error || data.stringCode || res.status;
+            addEaLog(`MT5 CLOSE ERR: ${errMsg}`, 'warn');
           } else {
             addEaLog(`MT5 CLOSED #${positionId}`, 'info');
           }
@@ -1288,7 +1291,7 @@
         toClose.forEach(item => closePosition(item.id, item.reason));
 
         // Basket Take Profit: close ALL open trades once combined floating PnL hits target
-        if (state.openPositions.length >= 2 && state.ea.basketTpUsd > 0) {
+        if (state.openPositions.length >= 1 && state.ea.basketTpUsd > 0) {
           let totalFloat = 0;
           state.openPositions.forEach(p => { totalFloat += getFloatingPnl(p); });
           if (totalFloat >= state.ea.basketTpUsd) {
@@ -1379,11 +1382,10 @@
         if (sig.direction === 'NEUTRAL') return;
 
         const side = sig.direction.includes('BUY') ? 'BUY' : 'SELL';
-        const slUsd = Math.max(3.0, Number((sig.atr * 1.1).toFixed(1)));
+        const rawSl = Number((sig.atr * 1.1).toFixed(1));
+        const slUsd = Math.max(3.0, Math.min(12.0, rawSl || state.slUsd || 4.0));
         const tpUsd = Number((slUsd * 2.0).toFixed(1));
-        const riskDollars = state.balance * (state.ea.riskPct / 100);
-        const rawLots = riskDollars / (slUsd * 100);
-        const lots = Math.max(0.01, Math.min(1.0, Math.round(rawLots * 100) / 100));
+        const lots = Math.max(0.001, Math.min(1.0, Number(state.lotSize) || 0.01));
 
         state.ea.lastTradeTick = state.tickCount;
         const src = state.shock.active ? 'NEWS' : 'EA';
