@@ -505,6 +505,37 @@
               </div>
               <input id="rng-basket-tp" type="range" min="0.10" max="50" step="0.05" value="10" class="w-full" />
             </div>
+            <!-- Session Safety Net (Profit Target & Max Loss Auto-Stop) -->
+            <div class="pt-2 border-t border-slate-800/80 space-y-2">
+              <div class="flex items-center justify-between">
+                <div>
+                  <span class="text-xs text-slate-200 font-medium">Session Safety Net</span>
+                  <div class="text-[10px] text-slate-500">Auto-stops EA until you press START</div>
+                </div>
+                <button id="btn-toggle-session-net" type="button" aria-label="Toggle Session Safety Net" class="w-11 h-6 rounded-full bg-emerald-500 transition-colors relative">
+                  <span id="session-net-knob" class="block w-4 h-4 rounded-full bg-white transition-transform translate-x-6"></span>
+                </button>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[10px] text-emerald-400 font-mono mb-0.5">Profit Target (<span id="lbl-target-cur">R</span>)</label>
+                  <input id="inp-session-target" type="number" min="0" step="10" value="300" placeholder="300" class="w-full bg-obsidian border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-white focus:outline-none focus:border-emerald-500" />
+                </div>
+                <div>
+                  <label class="block text-[10px] text-rose-400 font-mono mb-0.5">Max Loss (<span id="lbl-loss-cur">R</span>, 0=off)</label>
+                  <input id="inp-session-loss" type="number" min="0" step="10" value="0" placeholder="0" class="w-full bg-obsidian border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-white focus:outline-none focus:border-rose-500" />
+                </div>
+              </div>
+              <div class="space-y-1">
+                <div class="flex justify-between items-center text-[10px] font-mono">
+                  <span id="lbl-session-pnl" class="text-slate-300">Session: R0.00 / R300.00</span>
+                  <button id="btn-reset-session" type="button" class="text-amber-400 hover:text-amber-300 underline">Reset</button>
+                </div>
+                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div id="bar-session-progress" class="h-full bg-emerald-500 transition-all" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <!-- CPI / NFP News Guard Behavior -->
@@ -820,6 +851,11 @@
           trailingStop: true,
           maxOpenTrades: 5,
           basketTpUsd: 10.0,
+          sessionTargetEnabled: true,
+          sessionTargetLocal: 300,
+          sessionMaxLossLocal: 0,
+          sessionPnlUsd: 0,
+          sessionStoppedReason: '',
           scheduleEnabled: true,
           scheduleStart: '10:00',
           scheduleEnd: '17:00',
@@ -1222,6 +1258,7 @@
         const exitPrice = pos.side === 'BUY' ? state.bid : getAsk();
         const pnl = getFloatingPnl(pos);
         state.balance += pnl;
+        state.ea.sessionPnlUsd = (state.ea.sessionPnlUsd || 0) + pnl;
         state.equityHistory.push(Number(state.balance.toFixed(2)));
         state.closedTrades.unshift({
           ...pos,
@@ -1301,6 +1338,84 @@
             showToast(`Basket TP banked ${fmtMoney(totalFloat)}!`);
           }
         }
+
+        // Session Safety Net: auto-stop EA once Profit Target or Max Loss is hit
+        if (state.ea.enabled && state.ea.sessionTargetEnabled) {
+          const fxRate = (FX_RATES[state.currency] && FX_RATES[state.currency].rate) || 1;
+          const targetUsd = (Number(state.ea.sessionTargetLocal) || 0) / fxRate;
+          const maxLossUsd = (Number(state.ea.sessionMaxLossLocal) || 0) / fxRate;
+          let openFloat = 0;
+          state.openPositions.forEach(p => { openFloat += getFloatingPnl(p); });
+          const realized = state.ea.sessionPnlUsd || 0;
+          const combined = realized + openFloat;
+
+          if (targetUsd > 0 && (realized >= targetUsd || combined >= targetUsd)) {
+            if (state.openPositions.length > 0) {
+              const ids = state.openPositions.map(p => p.id);
+              ids.forEach(id => closePosition(id, 'Session Target'));
+            }
+            state.ea.enabled = false;
+            state.ea.pausedByNews = false;
+            state.ea.sessionStoppedReason = 'TARGET HIT';
+            saveBrokerToStorage();
+            renderHeaderEaPill();
+            addEaLog(`SESSION TARGET HIT: ${fmtMoney(state.ea.sessionPnlUsd)} — EA STOPPED until you press START`, 'buy');
+            showToast(`Target Hit! ${fmtMoney(state.ea.sessionPnlUsd)} banked. EA STOPPED.`);
+          } else if (maxLossUsd > 0 && (realized <= -maxLossUsd || combined <= -maxLossUsd)) {
+            if (state.openPositions.length > 0) {
+              const ids = state.openPositions.map(p => p.id);
+              ids.forEach(id => closePosition(id, 'Max Loss'));
+            }
+            state.ea.enabled = false;
+            state.ea.pausedByNews = false;
+            state.ea.sessionStoppedReason = 'MAX LOSS HIT';
+            saveBrokerToStorage();
+            renderHeaderEaPill();
+            addEaLog(`MAX LOSS HIT: ${fmtMoney(state.ea.sessionPnlUsd)} — EA STOPPED until you press START`, 'sell');
+            showToast(`Max Loss Hit (${fmtMoney(state.ea.sessionPnlUsd)}). EA STOPPED.`);
+          }
+        }
+        renderSessionSafetyNet();
+      }
+
+      function renderSessionSafetyNet() {
+        const btn = document.getElementById('btn-toggle-session-net');
+        const knob = document.getElementById('session-net-knob');
+        const inpT = document.getElementById('inp-session-target');
+        const inpL = document.getElementById('inp-session-loss');
+        const lblCurT = document.getElementById('lbl-target-cur');
+        const lblCurL = document.getElementById('lbl-loss-cur');
+        const lblPnl = document.getElementById('lbl-session-pnl');
+        const bar = document.getElementById('bar-session-progress');
+        if (!btn || !knob || !inpT || !inpL || !lblPnl || !bar) return;
+
+        const fx = FX_RATES[state.currency] || FX_RATES.USD;
+        const sym = fx.symbol.trim();
+        lblCurT.textContent = sym;
+        lblCurL.textContent = sym;
+        btn.className = `w-11 h-6 rounded-full transition-colors relative ${state.ea.sessionTargetEnabled ? 'bg-emerald-500' : 'bg-slate-700'}`;
+        knob.className = `block w-4 h-4 rounded-full bg-white transition-transform ${state.ea.sessionTargetEnabled ? 'translate-x-6' : 'translate-x-1'}`;
+        if (document.activeElement !== inpT) inpT.value = Number(state.ea.sessionTargetLocal) || 0;
+        if (document.activeElement !== inpL) inpL.value = Number(state.ea.sessionMaxLossLocal) || 0;
+
+        const realized = state.ea.sessionPnlUsd || 0;
+        const targetLocal = Number(state.ea.sessionTargetLocal) || 0;
+        const realizedLocal = realized * fx.rate;
+        const targetUsd = targetLocal / fx.rate;
+        const pct = targetUsd > 0 ? Math.max(0, Math.min(100, (realized / targetUsd) * 100)) : 0;
+
+        if (state.ea.sessionStoppedReason) {
+          lblPnl.textContent = `${state.ea.sessionStoppedReason}: ${fmtMoney(realized)} (press START)`;
+          lblPnl.className = `font-semibold ${realized >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+        } else if (targetLocal > 0) {
+          lblPnl.textContent = `Session: ${fmtMoney(realized)} / ${sym}${targetLocal.toFixed(0)} (${pct.toFixed(0)}%)`;
+          lblPnl.className = realized >= 0 ? 'text-slate-300' : 'text-rose-400';
+        } else {
+          lblPnl.textContent = `Session: ${fmtMoney(realized)} (no target)`;
+          lblPnl.className = realized >= 0 ? 'text-slate-300' : 'text-rose-400';
+        }
+        bar.style.width = `${pct.toFixed(1)}%`;
+        bar.className = `h-full transition-all ${realizedLocal >= 0 ? 'bg-emerald-500' : 'bg-rose-500'}`;
       }
 
       function getSastHHMM() {
@@ -1405,6 +1520,11 @@
               enabled: state.ea.enabled,
               maxOpenTrades: state.ea.maxOpenTrades,
               basketTpUsd: state.ea.basketTpUsd,
+              sessionTargetEnabled: state.ea.sessionTargetEnabled,
+              sessionTargetLocal: state.ea.sessionTargetLocal,
+              sessionMaxLossLocal: state.ea.sessionMaxLossLocal,
+              sessionPnlUsd: state.ea.sessionPnlUsd,
+              sessionStoppedReason: state.ea.sessionStoppedReason,
               scheduleEnabled: state.ea.scheduleEnabled,
               scheduleStart: state.ea.scheduleStart,
               scheduleEnd: state.ea.scheduleEnd,
@@ -1784,7 +1904,7 @@
           btnStop.className = 'px-3 py-1 rounded-lg text-[11px] font-mono font-bold bg-slate-800 text-slate-500 border border-slate-700 cursor-default';
           btnToggle.textContent = 'START EA';
           btnToggle.className = 'px-3.5 py-2 rounded-xl font-mono text-xs font-bold bg-emerald-500 text-slate-950';
-          sub.textContent = 'STOPPED · Manual Execution Only';
+          sub.textContent = state.ea.sessionStoppedReason ? `STOPPED · ${state.ea.sessionStoppedReason}` : 'STOPPED · Manual Execution Only';
           sub.className = 'text-[11px] text-rose-400 font-mono';
         } else if (state.ea.pausedByNews) {
           dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0';
@@ -2102,6 +2222,11 @@
         // Master START / STOP & EA Bot Toggle
         function setEaRunning(running) {
           if (state.ea.enabled === running && !state.ea.pausedByNews) return;
+          if (running && state.ea.sessionStoppedReason) {
+            state.ea.sessionPnlUsd = 0;
+            state.ea.sessionStoppedReason = '';
+            addEaLog('New session started (session PnL reset to 0)', 'info');
+          }
           state.ea.enabled = running;
           state.ea.pausedByNews = false;
           saveBrokerToStorage();
@@ -2286,6 +2411,33 @@
           saveBrokerToStorage();
         }
         document.getElementById('rng-basket-tp').addEventListener('input', (e) => setBasketTpUsd(e.target.value));
+
+        // Session Safety Net controls
+        document.getElementById('btn-toggle-session-net').addEventListener('click', () => {
+          state.ea.sessionTargetEnabled = !state.ea.sessionTargetEnabled;
+          saveBrokerToStorage();
+          renderSessionSafetyNet();
+          addEaLog(`Session Safety Net ${state.ea.sessionTargetEnabled ? 'ON' : 'OFF'}`, 'info');
+        });
+        document.getElementById('inp-session-target').addEventListener('change', (e) => {
+          state.ea.sessionTargetLocal = Math.max(0, Number(e.target.value) || 0);
+          saveBrokerToStorage();
+          renderSessionSafetyNet();
+        });
+        document.getElementById('inp-session-loss').addEventListener('change', (e) => {
+          state.ea.sessionMaxLossLocal = Math.max(0, Number(e.target.value) || 0);
+          saveBrokerToStorage();
+          renderSessionSafetyNet();
+        });
+        document.getElementById('btn-reset-session').addEventListener('click', () => {
+          state.ea.sessionPnlUsd = 0;
+          state.ea.sessionStoppedReason = '';
+          saveBrokerToStorage();
+          renderHeaderEaPill();
+          renderSessionSafetyNet();
+          addEaLog('Session PnL reset to 0', 'info');
+          showToast('Session PnL reset');
+        });
         document.getElementById('inp-basket-tp-usd').addEventListener('change', (e) => setBasketTpUsd(e.target.value));
         document.getElementById('sel-news-window').addEventListener('change', (e) => {
           state.ea.newsWindowMins = Number(e.target.value);
@@ -2295,6 +2447,7 @@
         document.getElementById('btn-toggle-sched').addEventListener('click', () => {
           state.ea.scheduleEnabled = !state.ea.scheduleEnabled;
           renderScheduleStatus();
+        renderSessionSafetyNet();
           addEaLog(`Schedule ${state.ea.scheduleEnabled ? 'ON (' + state.ea.scheduleStart + '–' + state.ea.scheduleEnd + ' SAST)' : 'OFF (manual Start/Stop)'}`, 'info');
         });
         document.getElementById('inp-sched-start').addEventListener('change', (e) => {
